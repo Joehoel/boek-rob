@@ -799,14 +799,14 @@ const PAGES = {
       x.font = `italic 30px ${FELL}`; x.fillStyle = done ? '#ad9c80' : SEPIA; x.fillText(b.sub, 209, y + 40);
       if (done) { x.fillStyle = 'rgba(138,28,16,.7)'; x.fillRect(200, y - 21, nw + 10, 3); x.font = `66px ${FELL}`; x.fillStyle = GOLD; x.fillText('✓', 860, y + 10); }
     });
-    const open = S.revealed >= ORDER.length;
+    const open = true, done = S.revealed >= ORDER.length; // de Openbaring mag altijd open
     hot(110, 1266, 804, 96, 'o');
     x.fillStyle = 'rgba(138,28,16,.3)'; x.fillRect(130, 1262, 764, 1.5);
     x.textAlign = 'left';
     x.font = `44px ${FELL}`; x.fillStyle = open ? RED : '#b3a387'; x.fillText(`${ORDER.length + 1}.`, 130, 1325);
     x.font = `64px ${FRAK}`; x.fillStyle = open ? RED : '#b3a387'; x.fillText('Openbaring', 205, 1325);
     x.font = `italic 30px ${FELL}`; x.fillStyle = open ? SEPIA : '#b3a387'; x.textAlign = 'right';
-    x.fillText(open ? 'het is volbracht — lees!' : 'verzegeld', 890, 1322);
+    x.fillText(done ? 'het is volbracht — lees!' : 'lees, o Rob', 890, 1322);
   },
   intro(x) {
     const b = B(), rd = R();
@@ -1231,7 +1231,15 @@ async function finishBook() {
   S.mode = 'home';
 }
 async function openbaring() {
-  while (S.revealed < 7) { LABELS[S.revealed] = S.revealed === 6 ? ['Openbaring', 'het boek is geopend'] : ['Sint is mild', 'dit zegel krijgt gij erbij']; await breakSeal(); } // de laatste zegels breken hier
+  if (S.revealed < 7) { // alle overgebleven zegels springen tegelijk
+    setView('open'); await wait(.8);
+    const rest = ORDER.filter(k => !S.done.has(k)).map(k => CONTENT.boeken[k].naam); // niet gespeelde boeken
+    for (let i = S.revealed; i < 7; i++) {
+      LABELS[i] = i === 6 ? ['Openbaring', 'het boek is geopend'] : rest.length ? [rest.shift(), 'door Sint opengebroken'] : ['Sint is mild', 'dit zegel krijgt gij erbij'];
+      seals[i].visible = false; shatter(seals[i]);
+    }
+    sfx.crack(); S.revealed = 7; draw(leftCv, cur.L, 'L'); await wait(2);
+  }
   setView('open'); S.hintK = 0;
   await flipMany(1, 7, { type: 'openL' }, { type: 'openR' });
   sfx.glory();
@@ -1304,7 +1312,7 @@ function handleKey(k) {
   if (M === 'title' && next) return run(firstToHome);
   if (M === 'home') {
     if (ORDER[+k - 1]) return run(() => startBook(ORDER[+k - 1]));
-    if (+k === ORDER.length + 1 || k === 'o') return S.revealed >= ORDER.length ? run(openbaring) : toast('De Openbaring is nog verzegeld…');
+    if (+k === ORDER.length + 1 || k === 'o') return run(openbaring);
     if (k === 'z') return run(breakSeal);
   }
   if (M === 'intro' && next) { beginItems(); redraw(); return updateHint(); }
