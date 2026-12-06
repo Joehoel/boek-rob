@@ -111,16 +111,31 @@ const CONTENT = {
         { vraag: 'Hoeveel dagen is Rob vandaag oud?', antwoord: 9697, marge: 100 }, // 18 mei 2000 → 5 december 2026
       ],
     },
-    handelingen: {
-      voor: 'Het Boek der', naam: 'Handelingen', sub: 'De getuigen spreken', score: 'goed afgemaakt',
-      uitleg: 'Vrienden getuigen over de daden van Rob. Op het spannendste moment zwijgen zij. Maak gij het verhaal af, o Rob.',
-      drempel: 2,
-      // zonder video vertelt de getuige het verhaal live
-      items: [ // stopOp = seconde waarop de video pauzeert
-        { getuige: 'Joël', vraag: 'Iedereen wilde een pod, toch niet, toch wel… en toen deed Rob…?', antwoord: '“Heb even met Joël gebeld, ga vandaag deze camping boeken 🥳”, en hij boekte iedereen in als “Mr.”, voor de zekerheid.' },
-        { getuige: 'de kerstmarkt', video: 'media/handelingen-1.mp4', stopOp: 3, vraag: '“Wat ben je aan het eten?” Wat antwoordt Rob, en hoe vindt hij het?', antwoord: '“Champignons met knoflooksaus. Het is echt zalig. Zalig.”' },
-        { getuige: 'Douwe', vraag: 'Rob had een accuboormachine als cadeau. Wat deed hij toen hij hoorde dat we er al een hadden?', antwoord: 'Hij ruilde hem om voor een grasmaaier.' },
-        { getuige: 'de biljarttafel', video: 'media/handelingen-2.mp4', stopOp: 5.3, vraag: 'Rob legt aan. Wat gebeurt er met de rode bal?', antwoord: 'Hij tikt de band, rolt rustig verder… en Rob draait zich al om.' },
+    job: {
+      voor: 'Het Boek', naam: 'Job', sub: 'De beproeving', score: 'goed beantwoord',
+      uitleg: 'Job werd beproefd, en nu gij. Zestig seconden lang vliegen u de vragen over uw eigen leven om de oren. Hoeveel weet gij er?',
+      drempel: 7, tijd: 60,
+      vragen: [ // op volgorde; wat niet af is als de tijd om is, telt niet mee
+        { vraag: 'Welke saus at Rob bij zijn champignons op de kerstmarkt?', antwoord: 'Knoflooksaus' },
+        { vraag: 'Van welke kerk is Rob de fotograaf?', antwoord: 'Mozaïek' },
+        { vraag: 'Wat roept Rob als hij iets moois ziet?', antwoord: '“Wajow!”' },
+        { vraag: 'Wat zegt Rob als hij iets fout had?', antwoord: '“Prank”' },
+        { vraag: 'Hoeveel extra marge plant Rob “voor de zekerheid” in?', antwoord: 'Een uur' },
+        { vraag: 'In welk land klust Rob vaak?', antwoord: 'Frankrijk' },
+        { vraag: 'Welk spel speelde Rob live op het vrijgezellenfeest van Douwe?', antwoord: 'Kolonisten' },
+        { vraag: 'Waarvoor ruilde Rob de accuboormachine om?', antwoord: 'Een grasmaaier' },
+        { vraag: 'Wat had Robs luchtbed nodig dat er op het festival niet was?', antwoord: 'Stroom' },
+        { vraag: 'In welke stad kocht Rob een sigaar van vijftig?', antwoord: 'Londen' },
+        { vraag: 'Welke app heeft Rob níét op zijn telefoon?', antwoord: 'TikTok' },
+        { vraag: 'Van welk tv-programma wilde Rob een hele avond maken?', antwoord: 'Taskmaster' },
+        { vraag: 'Wat is Robs bijnaam?', antwoord: 'Robbeldebobbel' },
+        { vraag: 'Waar speelt Rob beachvolleybal?', antwoord: 'Bussloo' },
+        { vraag: 'Welke bubbels drinkt Rob het liefst?', antwoord: 'Blanc de blancs' },
+        { vraag: 'Op welke dag is Rob jarig?', antwoord: '18 mei' },
+        { vraag: 'Welk muziekspel speelt Rob, in de christelijke versie?', antwoord: 'Hitster' },
+        { vraag: 'Waardoor raakte Rob in de supermarkt aan de praat met een vreemde?', antwoord: 'Zijn kruisje' },
+        { vraag: 'Welke film vond Rob “heel dik”?', antwoord: 'The Accountant' },
+        { vraag: 'Hoe lang rijden is het naar Frankrijk, volgens Rob?', antwoord: 'Vier à vijf uur' },
       ],
     },
     psalmen: {
@@ -148,7 +163,7 @@ const CONTENT = {
     },
   },
 };
-const ORDER = ['robnesis', 'spreuken', 'numeri', 'handelingen', 'psalmen', 'richteren'];
+const ORDER = ['robnesis', 'spreuken', 'numeri', 'job', 'psalmen', 'richteren'];
 
 // ════════════════════════════════════════════════════════════════════
 //  Basis
@@ -247,19 +262,11 @@ const tween = (dur, fn, ease = easeInOut) => new Promise(res => tweens.push({ t:
 const wait = s => tween(s, () => {});
 
 // ── media ──
-const IMG = {}, VID = {}, AUD = {};
+const IMG = {}, AUD = {};
 function img(src) {
   if (!src || !SERVED) return null;
   if (!IMG[src]) { const i = IMG[src] = new Image(); i.onload = redrawAll; i.src = src; }
   const i = IMG[src]; return i.complete && i.naturalWidth ? i : null;
-}
-function vid(src) {
-  if (!src || !SERVED) return null;
-  if (!VID[src]) {
-    const v = VID[src] = document.createElement('video');
-    v.preload = 'auto'; v.playsInline = true; v.onerror = () => { v.failed = true; }; v.onloadeddata = redrawAll; v.src = src;
-  }
-  return VID[src].failed ? null : VID[src];
 }
 function aud(src) {
   if (!src || !SERVED) return null;
@@ -269,7 +276,7 @@ function aud(src) {
 let snipTimer;
 function stopMedia() {
   clearTimeout(snipTimer);
-  [...Object.values(VID), ...Object.values(AUD)].forEach(m => m.pause());
+  Object.values(AUD).forEach(m => m.pause());
   SPOT.ctl?.pause();
 }
 // Spotify iFrame API: één speler, verborgen tot het lied onthuld wordt
@@ -661,37 +668,45 @@ const ROUNDS = {
     hint: () => 'typ het getal dat Rob noemt · Enter — bevestig',
   },
 
-  handelingen: {
-    items: () => B().items, view: 'right', flipEach: true,
-    page(x, i, res) {
-      const it = B().items[i], v = vid(it.video), phase = i === S.q ? S.phase : 'klaar';
-      head(x, `Handelingen · getuige ${i + 1} van ${B().items.length}`);
-      ctextFit(x, `De getuigenis van ${it.getuige}`, 300, FRAK, 66, 820, INK);
-      const bx = 132, by = 360, bw = 760, bh = 560;
-      frame(x, bx, by, bw, bh);
-      x.fillStyle = '#1a100a'; x.fillRect(bx, by, bw, bh);
-      if (v && v.readyState >= 2) drawFit(x, v, bx, by, bw, bh, false);
-      else placeholder(x, bx, by, bw, bh, v ? 'video laadt…' : 'Hier spreekt de getuige', it.video && !v ? `(geen video: ${it.video})` : '');
-      if (!res && (phase === 'klaar' || phase === 'speelt')) hot(bx, by, bw, bh, ' ');
-      if (phase === 'klaar' && !res) { x.fillStyle = 'rgba(255,240,210,.8)'; x.beginPath(); x.moveTo(CW / 2 - 40, by + bh / 2 - 55); x.lineTo(CW / 2 + 60, by + bh / 2); x.lineTo(CW / 2 - 40, by + bh / 2 + 55); x.fill(); }
-      let y = 1000;
-      if (['stil', 'vervolg'].includes(phase) || res) y = para(x, it.vraag, 990, `italic 44px ${FELL}`, 800, 52, RED) + 24;
-      if (phase === 'vervolg' || res) y = para(x, it.antwoord, y, `38px ${FELL}`, 780, 46, INK);
-      if (res) verdict(x, res.ok, Math.max(1250, y + 60), Math.min(1, res.k * 1.5));
-      else if (phase === 'klaar') ctext(x, 'tik op het beeld: de getuige spreekt', 1000, `italic 34px ${FELL}`, SEPIA);
-      else if (phase === 'speelt') ctext(x, 'tik op het beeld om te stoppen', 1000, `italic 34px ${FELL}`, SEPIA);
-      else if (phase === 'stil') pbtn(x, 'Vertel verder', CW / 2, y + 40, 400, 92, ' ');
-      else if (phase === 'vervolg') judgeBtns(x, Math.max(1280, y + 40));
+  job: {
+    items: () => [B()], view: 'right', flipEach: false,
+    score: () => S.res[0]?.goed ?? 0, total: () => B().vragen.length,
+    page(x) {
+      const b = B(), r = S.res[0], q = r && b.vragen[r.n];
+      head(x, 'Job · de beproeving');
+      if (!r) {
+        ctext(x, 'De beproeving', 420, `120px ${FRAK}`, RED);
+        para(x, `${b.tijd} seconden. Vraag na vraag over uw eigen leven. Zoveel mogelijk goed, o Rob.`, 560, `48px ${FELL}`, 760, 64, INK);
+        pbtn(x, '⏳ Begin de beproeving', CW / 2, 1080, 600, 112, ' ');
+        return;
+      }
+      const sec = S.timer?.sec ?? 0, frac = S.timer ? S.timer.left / b.tijd : 0;
+      ctext(x, String(sec), 400, `150px ${FELL}`, sec <= 10 ? RED : INK);
+      x.fillStyle = 'rgba(120,80,40,.2)'; x.fillRect(212, 440, 600, 16);
+      x.fillStyle = RED; x.fillRect(212, 440, 600 * frac, 16);
+      if (!r.end) {
+        ctext(x, `vraag ${r.n + 1}`, 540, `italic 36px ${FELL}`, SEPIA);
+        para(x, q.vraag, 640, `58px ${FELL}`, 800, 74, INK);
+        judgeBtns(x, 1060);
+      } else {
+        ctext(x, r.n >= b.vragen.length ? 'Alle vragen gehad!' : 'De tijd is om!', 640, `100px ${FRAK}`, RED);
+        ctext(x, `${r.goed} goed`, 820, `120px ${FELL}`, INK);
+      }
+      if (r.last) ctextFit(x, `${r.last.ok ? '✓' : '✗'}  ${r.last.vraag}  ${r.last.antwoord}`, 1200, FELL, 36, 820, r.last.ok ? GREEN : RED);
+      if (!r.end) ctext(x, `${r.goed} goed`, 1290, `italic 40px ${FELL}`, SEPIA);
     },
-    start(i) { S.phase = 'klaar'; vid(B().items[i].video); },
+    start() { S.phase = 'klaar'; },
     async key(k, next) {
-      const it = B().items[S.q], v = vid(it.video), playable = v && v.readyState >= 1;
-      if (next && S.phase === 'klaar') { S.phase = playable ? 'speelt' : 'stil'; if (playable) { v.currentTime = 0; v.play(); } redraw(); }
-      else if (next && S.phase === 'speelt') { v?.pause(); S.phase = 'stil'; redraw(); }
-      else if (next && S.phase === 'stil') { S.phase = 'vervolg'; if (playable) v.play(); sfx.reveal(); redraw(); }
-      else if (S.phase === 'vervolg' && (k === 'j' || k === 'n')) await judged(k === 'j');
+      const b = B(), r = S.res[0];
+      if (S.phase === 'klaar' && next) { S.res[0] = { goed: 0, n: 0 }; S.phase = 'loopt'; startTimer(b.tijd, jobEnd); sfx.reveal(); redraw(); updateHint(); }
+      else if (S.phase === 'loopt' && (k === 'j' || k === 'n')) {
+        const q = b.vragen[r.n], ok = k === 'j';
+        r.goed += ok ? 1 : 0; r.last = { ok, vraag: q.vraag.split(' ').slice(0, 4).join(' ') + '… —', antwoord: q.antwoord }; r.n++;
+        (ok ? sfx.good : sfx.bad)();
+        r.n >= b.vragen.length ? jobEnd() : redraw();
+      }
     },
-    hint: () => ({ klaar: 'spatie — laat de getuige spreken', speelt: 'spatie — nu stoppen (stopt anders vanzelf)', stil: 'Rob maakt het verhaal af · spatie — vertel verder', vervolg: 'J — goed · N — fout' })[S.phase],
+    hint: () => S.phase === 'klaar' ? 'spatie — begin de beproeving' : 'Rob antwoordt · J — goed · N — fout',
   },
 
   psalmen: {
@@ -769,7 +784,7 @@ const ROUNDS = {
     },
     start(i) { S.phase = 'aanklacht'; img(B().items[i].bewijs); },
     async key(k, next) {
-      if (next && S.phase === 'aanklacht') { S.phase = 'verdediging'; S.timer = { t0: performance.now() / 1000, left: B().verdediging, sec: B().verdediging }; redraw(); }
+      if (next && S.phase === 'aanklacht') { S.phase = 'verdediging'; startTimer(B().verdediging, endDefence); redraw(); }
       else if (next && S.phase === 'verdediging') endDefence();
       else if (S.phase === 'stemming' && (k === 's' || k === 'o')) await judged(k === 'o', { oordeel: k === 'o' ? 'ONSCHULDIG' : 'SCHULDIG' }, true);
     },
@@ -780,6 +795,8 @@ const R = () => ROUNDS[S.book];
 const roundScore = () => R().score ? R().score() : S.res.filter(r => r?.ok).length;
 const roundTotal = () => R().total ? R().total() : R().items().length;
 function endDefence() { S.timer = null; S.phase = 'stemming'; sfx.gong(); redraw(); updateHint(); }
+function jobEnd() { S.timer = null; S.res[0].end = true; S.phase = 'om'; sfx.gong(); redraw(); S.mode = 'revealed'; updateHint(); }
+const startTimer = (dur, onEnd) => { S.timer = { t0: performance.now() / 1000, dur, left: dur, sec: dur, onEnd }; };
 
 // ════════════════════════════════════════════════════════════════════
 //  Pagina's
@@ -1410,20 +1427,12 @@ renderer.setAnimationLoop(() => {
     tw.t += dt; const k = Math.min(tw.t / tw.dur, 1); tw.fn(tw.ease(k));
     if (k >= 1) { tweens.splice(tweens.indexOf(tw), 1); tw.res(); }
   }
-  // video: elke frame op de pagina tekenen, en pauzeren op het spannende moment
-  if (S.mode === 'ask' && S.book === 'handelingen') {
-    const it = B().items[S.q], v = vid(it.video);
-    if (v && !v.paused) {
-      if (S.phase === 'speelt' && (v.currentTime >= it.stopOp || v.ended)) { v.pause(); S.phase = 'stil'; updateHint(); }
-      draw(rightCv, cur.R, 'R');
-    }
-  }
-  // verdedigingsklok bij Richteren
+  // klok (Richteren, Job)
   if (S.timer) {
-    S.timer.left = Math.max(0, B().verdediging - (performance.now() / 1000 - S.timer.t0));
+    S.timer.left = Math.max(0, S.timer.dur - (performance.now() / 1000 - S.timer.t0));
     const sec = Math.ceil(S.timer.left);
     if (sec !== S.timer.sec) { S.timer.sec = sec; if (sec > 0 && sec <= 5) sfx.tick(); draw(rightCv, cur.R, 'R'); }
-    if (S.timer.left <= 0) endDefence();
+    if (S.timer.left <= 0) S.timer.onEnd();
   }
   if (S.fountain && t > nextSpark) { nextSpark = t + .35; goldBurst(V((Math.random() - .5) * 1.8, .12, (Math.random() - .5) * 1.2), 25, .7); }
   const a = 1 - Math.exp(-dt * 2.3);
