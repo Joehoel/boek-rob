@@ -52,7 +52,7 @@ const THREE = await import('./vendor/three.module.js').catch(() => import('https
 //  Ontbreekt een bestand, dan toont het boek netjes een lege lijst.
 // ════════════════════════════════════════════════════════════════════
 const CONTENT = {
-  // Zeven tweeregelige strofen: elk verbroken zegel onthult er één.
+  // Zeven tweeregelige strofen: elk verbroken zegel onthult er één (zes boeken + de Openbaring breekt het laatste).
   // Strofe 6–7 en de hint in openbaring verwijzen naar het cadeau (een fles wijn, wordt aangereikt).
   strofen: [
     ['Sint sloeg zijn boek open en wat stond daar?', 'Een hoofdstuk vol Rob, van het hele jaar.'],
@@ -99,19 +99,6 @@ const CONTENT = {
         { tekst: 'Het ijzer wordt scherp door ijzer; alzo scherpt een man het aangezicht van zijn naaste.', van: 'salomo', bron: 'Spreuken 27:17' },
         { tekst: 'Als het maar vult.', van: 'rob', bron: 'Rob, 31 mei 2025, 18:03' },
         { tekst: 'Vakantie zonder zon bestaat niet.', van: 'rob', bron: 'Rob, 18 februari 2026, 16:04' },
-      ],
-    },
-    klaagliederen: {
-      voor: 'Het Boek der', naam: 'Klaagliederen', sub: 'Wij vroegen de vrienden…', score: 'antwoorden gevonden',
-      uitleg: 'De vrienden werd gevraagd waarover Rob het meest klaagt. Noem de vijf meest gegeven antwoorden. Driemaal mis, en de klaagzang is voorbij.',
-      drempel: 3, maxFout: 3,
-      vraag: 'Waarover klaagt Rob het meest?',
-      antwoorden: [ // van meeste naar minste stemmen. Stemmen zijn een schatting: laat de vrienden stemmen en pas aan
-        { tekst: 'Wind en weer bij het volleyballen', stemmen: 7 },
-        { tekst: 'Niemand reageert in de groepsapp', stemmen: 6 },
-        { tekst: 'Apps die het niet doen', stemmen: 4 },
-        { tekst: 'Zijn volle agenda', stemmen: 3 },
-        { tekst: 'Moe zijn', stemmen: 2 },
       ],
     },
     numeri: {
@@ -161,7 +148,7 @@ const CONTENT = {
     },
   },
 };
-const ORDER = ['robnesis', 'spreuken', 'klaagliederen', 'numeri', 'handelingen', 'psalmen', 'richteren'];
+const ORDER = ['robnesis', 'spreuken', 'numeri', 'handelingen', 'psalmen', 'richteren'];
 
 // ════════════════════════════════════════════════════════════════════
 //  Basis
@@ -639,50 +626,6 @@ const ROUNDS = {
     hint: () => 'R — Rob zegt “van Rob” · S — Rob zegt “van Salomo”',
   },
 
-  klaagliederen: {
-    items: () => [B()], view: 'right', flipEach: false,
-    score: () => S.res[0]?.found.size ?? 0, total: () => B().antwoorden.length,
-    page(x) {
-      const b = B(), r = S.res[0] || { found: new Set(), strikes: 0 };
-      head(x, 'Klaagliederen · wij vroegen de vrienden');
-      para(x, b.vraag, 320, `italic 50px ${FELL}`, 780, 62, INK);
-      b.antwoorden.forEach((a, j) => {
-        const y = 470 + j * 128, open = r.found.has(j) || r.end;
-        if (!open) hot(110, y - 12, 804, 128, String(j + 1));
-        x.fillStyle = r.found.has(j) ? 'rgba(168,116,30,.18)' : 'rgba(120,80,40,.08)'; x.fillRect(130, y, 764, 104);
-        x.strokeStyle = RED; x.lineWidth = 3; x.strokeRect(130, y, 764, 104);
-        x.fillStyle = RED; x.beginPath(); x.arc(186, y + 52, 32, 0, Math.PI * 2); x.fill();
-        x.textAlign = 'center'; x.fillStyle = '#f6e6c4'; x.font = `44px ${FELL}`; x.fillText(j + 1, 186, y + 67);
-        x.textAlign = 'left';
-        if (open) {
-          x.fillStyle = r.found.has(j) ? INK : 'rgba(43,26,14,.4)'; x.font = `44px ${FELL}`;
-          const fw = x.measureText(a.tekst).width;
-          if (fw > 540) x.font = `${Math.floor(44 * 540 / fw)}px ${FELL}`;
-          x.fillText(a.tekst, 240, y + 66);
-          x.textAlign = 'right'; x.font = `italic 34px ${FELL}`; x.fillStyle = r.found.has(j) ? RED : 'rgba(138,28,16,.4)'; x.fillText(`${a.stemmen}×`, 870, y + 64);
-        } else { x.fillStyle = 'rgba(70,45,20,.35)'; x.fillRect(240, y + 56, 560, 3); }
-      });
-      x.textAlign = 'center'; x.font = `bold 120px ${FELL}`;
-      for (let s = 0; s < b.maxFout; s++) { x.fillStyle = s < r.strikes ? '#b0181a' : 'rgba(138,28,16,.15)'; x.fillText('✗', CW / 2 + (s - (b.maxFout - 1) / 2) * 140, 1200); }
-      if (!r.end) {
-        hot(CW / 2 - b.maxFout * 75, 1100, b.maxFout * 150, 120, 'x');
-        ctext(x, 'tik een kruisje bij een fout antwoord', 1238, `italic 28px ${FELL}`, SEPIA);
-        pbtn(x, 'Stop de klaagzang', CW / 2, 1305, 420, 78, ' ');
-      }
-    },
-    start() { S.res[0] = { found: new Set(), strikes: 0, end: false }; },
-    async key(k, next) {
-      const r = S.res[0], b = B();
-      if (/^[1-9]$/.test(k) && +k <= b.antwoorden.length && !r.found.has(+k - 1)) { r.found.add(+k - 1); sfx.good(); redraw(); }
-      else if (k === 'x') { r.strikes++; sfx.bad(); redraw(); }
-      else if (!next) return;
-      if (next || r.found.size === b.antwoorden.length || r.strikes >= b.maxFout) {
-        await wait(.8); r.end = true; sfx.reveal(); redraw(); S.mode = 'revealed';
-      }
-    },
-    hint: () => `1–${B().antwoorden.length} — dat antwoord is genoemd · X — fout · spatie — stoppen`,
-  },
-
   numeri: {
     items: () => B().items, view: 'right', flipEach: true,
     page(x, i, res) {
@@ -912,11 +855,11 @@ const PAGES = {
       x.font = `italic 30px ${FELL}`; x.fillStyle = done ? '#ad9c80' : SEPIA; x.fillText(b.sub, 209, y + 40);
       if (done) { x.fillStyle = 'rgba(138,28,16,.7)'; x.fillRect(200, y - 21, nw + 10, 3); x.font = `66px ${FELL}`; x.fillStyle = GOLD; x.fillText('✓', 860, y + 10); }
     });
-    const open = S.revealed >= 7;
-    hot(110, 1266, 804, 96, '8');
+    const open = S.revealed >= ORDER.length;
+    hot(110, 1266, 804, 96, 'o');
     x.fillStyle = 'rgba(138,28,16,.3)'; x.fillRect(130, 1262, 764, 1.5);
     x.textAlign = 'left';
-    x.font = `44px ${FELL}`; x.fillStyle = open ? RED : '#b3a387'; x.fillText('8.', 130, 1325);
+    x.font = `44px ${FELL}`; x.fillStyle = open ? RED : '#b3a387'; x.fillText(`${ORDER.length + 1}.`, 130, 1325);
     x.font = `64px ${FRAK}`; x.fillStyle = open ? RED : '#b3a387'; x.fillText('Openbaring', 205, 1325);
     x.font = `italic 30px ${FELL}`; x.fillStyle = open ? SEPIA : '#b3a387'; x.textAlign = 'right';
     x.fillText(open ? 'het is volbracht — lees!' : 'verzegeld', 890, 1322);
@@ -1289,10 +1232,11 @@ async function finishBook() {
   await backHome();
   await breakSeal();
   S.done.add(S.book); draw(rightCv, cur.R, 'R'); sfx.chime();
-  if (S.revealed >= 7) toast('Alle zegels zijn verbroken!');
+  if (S.revealed >= ORDER.length) toast('Nog één zegel… open de Openbaring!');
   S.mode = 'home';
 }
 async function openbaring() {
+  while (S.revealed < 7) await breakSeal(); // het laatste zegel breekt hier
   setView('open'); S.hintK = 0;
   await flipMany(1, 7, { type: 'openL' }, { type: 'openR' });
   sfx.glory();
@@ -1315,7 +1259,7 @@ const hintEl = document.getElementById('hint'), toastEl = document.getElementByI
 const HINTS = {
   closed: 'spatie — open het boek',
   title: 'spatie — sla het boek open',
-  home: '1–7 — kies een boek · 8 — Openbaring · Z — test: breek een zegel' + (SERVED ? '' : ' · (foto’s, video en geluid alleen via start.command)'),
+  home: `1–${ORDER.length} — kies een boek · ${ORDER.length + 1} — Openbaring · Z — test: breek een zegel` + (SERVED ? '' : ' · (foto’s, video en geluid alleen via start.command)'),
   intro: 'spatie — begin · Esc — terug',
   revealed: 'spatie — verder',
   result: 'spatie — terug naar de zegels',
@@ -1354,8 +1298,8 @@ function handleKey(k) {
   if (M === 'closed' && next) return run(openBook);
   if (M === 'title' && next) return run(firstToHome);
   if (M === 'home') {
-    if (/^[1-7]$/.test(k)) return run(() => startBook(ORDER[+k - 1]));
-    if (k === '8' || k === 'o') return S.revealed >= 7 ? run(openbaring) : toast('De Openbaring is nog verzegeld…');
+    if (ORDER[+k - 1]) return run(() => startBook(ORDER[+k - 1]));
+    if (+k === ORDER.length + 1 || k === 'o') return S.revealed >= ORDER.length ? run(openbaring) : toast('De Openbaring is nog verzegeld…');
     if (k === 'z') return run(breakSeal);
   }
   if (M === 'intro' && next) { beginItems(); redraw(); return updateHint(); }
