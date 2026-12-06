@@ -31,6 +31,10 @@
   #montage { position: fixed; right: 1.5vw; top: 50%; height: min(46vh, 27vw); aspect-ratio: 3/4; object-fit: cover; transform: translateY(-50%) rotate(3deg);
     border: 10px solid #efe0bf; border-bottom-width: 34px; box-shadow: 0 18px 50px rgba(0,0,0,.6); opacity: 0; pointer-events: none; transition: opacity 1.5s; }
   #montage.show { opacity: .92; }
+  /* de terugblik-film, groot in beeld bij de Openbaring */
+  #film { position: fixed; left: 50%; top: 50%; height: min(82vh, 105vw); aspect-ratio: 3/4; object-fit: cover; transform: translate(-50%, -50%) rotate(-1.5deg) scale(.94);
+    border: 12px solid #efe0bf; border-bottom-width: 44px; box-shadow: 0 24px 70px rgba(0,0,0,.75); opacity: 0; pointer-events: none; transition: opacity 1s, transform 1s; }
+  #film.show { opacity: 1; transform: translate(-50%, -50%) rotate(-1.5deg) scale(1); }
   #spotwrap iframe { width: 100%; height: 80px; border: 0; border-radius: 12px; }
   @media (pointer: coarse), (max-width: 760px) { #hint { display: none; } }
 </style>
@@ -40,6 +44,7 @@
 <div id="toast"></div>
 <div id="hint"></div>
 <video id="montage" muted loop playsinline preload="auto"></video>
+<video id="film" playsinline preload="auto"></video>
 <div id="spotwrap"><div id="spot"></div></div>
 
 <script type="module">
@@ -57,7 +62,7 @@ const CONTENT = {
     hint: 'Het wordt u thans aangereikt. Niet getapt maar gerijpt, en zonder stroom.',
     ondertekening: 'Sint Nicolaas',
     datum: 'Pakjesavond 2026',
-    montage: 'media/montage.mp4', // stille terugblik naast het boek, zodra er is uitgezoomd
+    film: 'media/terugblik.mp4', // speelt groot met geluid vóór het cadeau, daarna stil naast het boek
   },
   boeken: {
     robnesis: {
@@ -247,6 +252,7 @@ function stopMedia() {
   clearTimeout(snipTimer);
   Object.values(AUD).forEach(m => m.pause());
   SPOT.ctl?.pause();
+  if (filmEl.classList.contains('show')) endFilm();
 }
 // Spotify iFrame API: één speler, verborgen tot het lied onthuld wordt
 const SPOT = { ctl: null, uri: null, fresh: false, shown: false, wrap: document.getElementById('spotwrap') };
@@ -1231,7 +1237,7 @@ async function openbaring() {
   sfx.glory();
   tween(3, k => { gloryLight.intensity = k * 3; });
   goldBurst(V(0, .12, 0), 300, 1.3);
-  setView('left'); S.mode = 'openL';
+  if (SERVED && CONTENT.openbaring.film) { S.mode = 'film'; playFilm(); } else { setView('left'); S.mode = 'openL'; }
 }
 async function revealGift() {
   setView('right'); await wait(1.2);
@@ -1252,6 +1258,7 @@ const HINTS = {
   intro: 'spatie — begin · Esc — terug',
   revealed: 'spatie — verder',
   result: 'spatie — terug naar de zegels',
+  film: 'spatie — sla de film over',
   openL: 'spatie — onthul het geschenk',
   openR: 'spatie — uitzoomen · Esc — terug naar de zegels',
   openEnd: 'Esc — terug naar de zegels',
@@ -1259,14 +1266,23 @@ const HINTS = {
 function updateHint() {
   const h = S.mode === 'ask' ? R().hint() : HINTS[S.mode];
   hintEl.textContent = S.busy || !h ? '' : `${h}   ·   F — volledig scherm   ·   H — verberg hulp`;
-  const end = S.mode === 'openEnd' && SERVED && CONTENT.openbaring.montage;
-  if (end && !montageEl.src) montageEl.src = CONTENT.openbaring.montage;
+  const end = S.mode === 'openEnd' && SERVED && CONTENT.openbaring.film;
+  if (end && !montageEl.src) montageEl.src = CONTENT.openbaring.film;
   if (end !== montageEl.classList.contains('show')) { montageEl.classList.toggle('show', end); end ? montageEl.play().catch(() => {}) : montageEl.pause(); }
 }
-const montageEl = document.getElementById('montage');
-const BACKABLE = ['intro', 'ask', 'revealed', 'result', 'openL', 'openR', 'openEnd'];
+const montageEl = document.getElementById('montage'), filmEl = document.getElementById('film');
+function playFilm() {
+  filmEl.src = CONTENT.openbaring.film; filmEl.currentTime = 0; filmEl.muted = false;
+  filmEl.onended = endFilm; filmEl.classList.add('show');
+  filmEl.play().catch(() => { filmEl.muted = true; filmEl.play().catch(endFilm); }); // geen geluid toegestaan? dan stil
+}
+function endFilm() {
+  filmEl.onended = null; filmEl.classList.remove('show'); setTimeout(() => filmEl.pause(), 900);
+  if (S.mode === 'film') { setView('left'); S.mode = 'openL'; updateHint(); }
+}
+const BACKABLE = ['intro', 'ask', 'revealed', 'result', 'film', 'openL', 'openR', 'openEnd'];
 // tik op het boek = verder, in de stappen waar dat het enige is wat kan
-const TAP_NEXT = ['closed', 'title', 'intro', 'revealed', 'result', 'openL', 'openR'];
+const TAP_NEXT = ['closed', 'title', 'intro', 'revealed', 'result', 'film', 'openL', 'openR'];
 
 let toastTimer;
 function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200); }
@@ -1295,6 +1311,7 @@ function handleKey(k) {
   if (M === 'ask') return run(() => R().key(k, next));
   if (M === 'revealed' && next) return run(nextItem);
   if (M === 'result' && next) return run(finishBook);
+  if (M === 'film' && next) return endFilm();
   if (M === 'openL' && next) return run(revealGift);
   if (M === 'openR' && next) { setView('open'); S.mode = 'openEnd'; return updateHint(); }
 }
