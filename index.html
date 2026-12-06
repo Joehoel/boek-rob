@@ -71,18 +71,18 @@ const CONTENT = {
   },
   boeken: {
     robnesis: {
-      voor: 'Het Boek', naam: 'Robnesis', sub: 'De zeven scheppingsdagen', score: 'goed geplaatst',
-      uitleg: 'Zeven beelden uit het leven van Rob, door elkaar geschud. Zeg gij: wat geschiedde op welke dag?',
+      voor: 'Het Boek', naam: 'Robnesis', sub: 'De zeven scheppingsdagen', score: 'goed geraden',
+      uitleg: 'Zeven beelden uit het leven van Rob, door elkaar geschud. Telkens komt er één bij. Zeg gij: geschiedde dit eerder of later dan het vorige?',
       drempel: 4,
-      // in de JUISTE volgorde; het spel schudt ze zelf
+      // in de JUISTE volgorde (oud → nieuw); het spel schudt ze zelf
       dagen: [
-        { foto: 'media/robnesis-1.jpg', onderschrift: 'En Rob zag zijn trui, en zie, die was zeer goed. (februari 2021)' },
-        { foto: 'media/robnesis-2.jpg', onderschrift: 'Hij kleedde zich in een kleed van fijn linnen. Nou ja, een coltrui. (maart 2024)' },
-        { foto: 'media/robnesis-3.jpg', onderschrift: 'Het verloren schaap werd teruggevonden. Op de kerstmarkt. (november 2024)' },
-        { foto: 'media/robnesis-4.jpg', onderschrift: 'Hij verhief zijn hoorn, en het volk juichte. (Koningsdag 2025)' },
-        { foto: 'media/robnesis-5.jpg', onderschrift: 'En hij kocht één sigaar, voor vijftig zilverlingen. (Londen, augustus 2025)' },
-        { foto: 'media/robnesis-6.jpg', onderschrift: 'Hij zette de helm des heils op. Of een slakom. (oktober 2025)' },
-        { foto: 'media/robnesis-7.jpg', onderschrift: 'Op de zevende dag rustte hij niet: hij pakte de auto in. (augustus 2026)' },
+        { foto: 'media/robnesis-1.jpg', onderschrift: 'En Rob zag zijn trui, en zie, die was zeer goed.', wanneer: 'februari 2021' },
+        { foto: 'media/robnesis-2.jpg', onderschrift: 'Hij kleedde zich in een kleed van fijn linnen. Nou ja, een coltrui.', wanneer: 'maart 2024' },
+        { foto: 'media/robnesis-3.jpg', onderschrift: 'Het verloren schaap werd teruggevonden. Op de kerstmarkt.', wanneer: 'november 2024' },
+        { foto: 'media/robnesis-4.jpg', onderschrift: 'Hij verhief zijn hoorn, en het volk juichte.', wanneer: 'Koningsdag 2025' },
+        { foto: 'media/robnesis-5.jpg', onderschrift: 'En hij kocht één sigaar, voor vijftig zilverlingen.', wanneer: 'Londen, augustus 2025' },
+        { foto: 'media/robnesis-6.jpg', onderschrift: 'Hij zette de helm des heils op. Of een slakom.', wanneer: 'oktober 2025' },
+        { foto: 'media/robnesis-7.jpg', onderschrift: 'Op de zevende dag rustte hij niet: hij pakte de auto in.', wanneer: 'augustus 2026' },
       ],
     },
     spreuken: {
@@ -581,47 +581,37 @@ function sealRemnant(x, cx, cy, seed) {
 //  De rondes. Elke ronde: page() tekent de rechterpagina, key() verwerkt
 //  toetsen tijdens het vragen, hint() zegt wat de spelleider kan doen.
 // ════════════════════════════════════════════════════════════════════
-const ORD = ['eerste', 'tweede', 'derde', 'vierde', 'vijfde', 'zesde', 'zevende'];
-const LETTERS = 'ABCDEFG';
+// Eerder of later: de foto's komen in geschudde volgorde; telkens: was de nieuwe eerder of later dan de vorige?
 function perm(n) { const a = [...Array(n).keys()], r = rng(2026); for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-const shownDay = d => S.res[d] || (d === S.q && S.phase === 'judge');
+const pair = i => { const Q = perm(B().dagen.length); return [Q[i], Q[i + 1]]; }; // dagen staan oud → nieuw, dus index = volgorde
 
 const ROUNDS = {
   robnesis: {
-    items: () => B().dagen, view: 'open', flipEach: false,
-    grid(x) { // linkerpagina: de geschudde foto's
-      const days = B().dagen, P = perm(days.length), tw = 180, th = 220;
-      P.forEach((d, pos) => {
-        const row = pos < 4 ? 0 : 1, cols = row ? days.length - 4 : Math.min(4, days.length), col = row ? pos - 4 : pos;
-        const bx = (CW - (cols * tw + (cols - 1) * 26)) / 2 + col * (tw + 26), by = row ? 830 : 540;
-        const im = img(days[d].foto);
-        x.strokeStyle = GOLD; x.lineWidth = 4; x.strokeRect(bx - 6, by - 6, tw + 12, th + 12);
-        if (im) drawFit(x, im, bx, by, tw, th, true); else placeholder(x, bx, by, tw, th, '?', '');
-        if (shownDay(d)) { x.fillStyle = 'rgba(40,20,8,.55)'; x.fillRect(bx, by, tw, th); x.textAlign = 'center'; x.font = `56px ${FRAK}`; x.fillStyle = '#f1cf7a'; x.fillText(`Dag ${d + 1}`, bx + tw / 2, by + th / 2 + 18); }
-        x.textAlign = 'center'; x.font = `44px ${FELL}`; x.fillStyle = RED; x.fillText(LETTERS[pos], bx + tw / 2, by + th + 54);
-      });
-    },
+    items: () => B().dagen.slice(1), view: 'right', flipEach: true,
     page(x, i, res) {
-      const day = B().dagen[i], letter = LETTERS[perm(B().dagen.length).indexOf(i)];
-      head(x, `Robnesis · dag ${i + 1} van ${B().dagen.length}`);
-      ctext(x, `Op de ${ORD[i]} dag…`, 340, `86px ${FRAK}`, INK);
-      const bx = 172, by = 440, bw = 680, bh = 560;
-      frame(x, bx, by, bw, bh);
-      if (!shownDay(i)) { placeholder(x, bx, by, bw, bh, 'Welke foto, o Rob?', ''); if (i === S.q && !res) pbtn(x, 'Toon de foto', CW / 2, 1140, 440, 104, ' '); return; }
-      const im = img(day.foto);
-      if (im) drawFit(x, im, bx, by, bw, bh, true); else placeholder(x, bx, by, bw, bh, `foto ${letter}`, day.foto);
-      x.fillStyle = RED; x.beginPath(); x.arc(bx + 10, by + 10, 46, 0, Math.PI * 2); x.fill();
-      x.textAlign = 'center'; x.fillStyle = '#f6e6c4'; x.font = `56px ${FELL}`; x.fillText(letter, bx + 10, by + 30);
-      para(x, day.onderschrift, 1100, `italic 42px ${FELL}`, 760, 52, INK);
-      if (res) verdict(x, res.ok, 1250, Math.min(1, res.k * 1.5));
-      else if (i === S.q) judgeBtns(x, 1265);
+      const [oud, nieuw] = pair(i), D = B().dagen, later = nieuw > oud;
+      head(x, `Robnesis · ${i + 1} van ${D.length - 1}`);
+      ctext(x, 'Eerder of later?', 330, `86px ${FRAK}`, INK);
+      const bw = 390, bh = 500, by = 420, xs = [100, 534];
+      [oud, nieuw].forEach((d, j) => {
+        const bx = xs[j], im = img(D[d].foto), shown = j === 0 || res;
+        frame(x, bx, by, bw, bh);
+        if (im) drawFit(x, im, bx, by, bw, bh, true); else placeholder(x, bx, by, bw, bh, '?', D[d].foto);
+        x.textAlign = 'center'; x.font = `italic 40px ${FELL}`; x.fillStyle = j === 0 ? SEPIA : RED; x.fillText(shown ? D[d].wanneer : '…?', bx + bw / 2, by + bh + 60);
+      });
+      x.textAlign = 'center'; x.font = `italic 30px ${FELL}`;
+      x.fillStyle = SEPIA; x.fillText('vorige', xs[0] + bw / 2, by - 22);
+      x.fillStyle = RED; x.fillText('nieuw', xs[1] + bw / 2, by - 22);
+      if (!res) { if (i === S.q) { pbtn(x, '‹ Eerder', CW / 2 - 175, 1170, 310, 110, 'e'); pbtn(x, 'Later ›', CW / 2 + 175, 1170, 310, 110, 'l'); } return; }
+      const a = Math.min(1, res.k * 1.4);
+      x.globalAlpha = a;
+      para(x, D[nieuw].onderschrift, 1050, `italic 34px ${FELL}`, 800, 44, INK);
+      x.globalAlpha = 1;
+      verdict(x, res.ok, 1250, a, 'Goed geraden!', 'Mis, o Rob!');
+      x.save(); x.translate(xs[1] + bw / 2, by + bh / 2); x.scale(.55, .55); stamp(x, later ? 'LATER' : 'EERDER', 0, 0, res.k); x.restore();
     },
-    start() { S.phase = 'ask'; },
-    async key(k, next) {
-      if (S.phase === 'ask' && next) { S.phase = 'judge'; sfx.reveal(); redraw(); }
-      else if (S.phase === 'judge' && (k === 'j' || k === 'n')) await judged(k === 'j');
-    },
-    hint: () => S.phase === 'ask' ? 'Rob noemt een letter · spatie — toon de foto' : 'J — goed · N — fout',
+    async key(k) { if (k === 'e' || k === 'l') { const [oud, nieuw] = pair(S.q); await judged((k === 'l') === (nieuw > oud), {}, true); } },
+    hint: () => 'E — Rob zegt “eerder” · L — Rob zegt “later”',
   },
 
   spreuken: {
