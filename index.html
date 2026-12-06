@@ -307,7 +307,7 @@ function spotFrame() {
   if (want) {
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const [cx, cy] of [[150, 1010], [874, 1010], [150, 1130], [874, 1130]]) {
-      _sv.set(cx / CW * W, 0, -H / 2 + cy / CH * H); pageR.localToWorld(_sv).project(camera);
+      const [px_, py_] = pagePoint('R', cx / CW * W); _sv.set(px_, py_, -H / 2 + cy / CH * H); pageR.localToWorld(_sv).project(camera);
       const px = (_sv.x + 1) / 2 * innerWidth, py = (1 - _sv.y) / 2 * innerHeight;
       x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
     }
@@ -1003,11 +1003,49 @@ backCover.position.set(CWID / 2, COVER / 2, 0); backCover.castShadow = backCover
 
 const edgeMat = new THREE.MeshStandardMaterial({ map: edgeTexture(), roughness: .45, emissive: 0x5a3a10, emissiveIntensity: .2 });
 const paperMat = new THREE.MeshStandardMaterial({ color: 0xe9d9b5, roughness: .95 });
-const blockGeo = new THREE.BoxGeometry(W, 1, H);
-const blockMats = [edgeMat, edgeMat, paperMat, paperMat, edgeMat, edgeMat];
-const blockR = new THREE.Mesh(blockGeo, blockMats), blockL = new THREE.Mesh(blockGeo, blockMats);
-blockR.position.x = W / 2; blockL.position.x = -W / 2;
+const blockR = new THREE.Mesh(new THREE.BufferGeometry(), [paperMat, edgeMat]), blockL = new THREE.Mesh(new THREE.BufferGeometry(), [paperMat, edgeMat]);
 for (const b of [blockR, blockL]) { b.castShadow = b.receiveShadow = true; book.add(b); }
+
+// ronde rug: alleen zichtbaar als het boek dicht is, vlakt af tijdens het openen
+const spine = new THREE.Mesh(new THREE.CylinderGeometry(MID, MID, CDEP, 32, 1, true, Math.PI, Math.PI).rotateX(Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x4a1810, roughness: .7, side: THREE.DoubleSide }));
+spine.position.y = MID; spine.castShadow = true; book.add(spine);
+
+// Profiel van een open boek: de bladzijden rijzen op uit de rug en zakken iets af naar de snede.
+// d = hoe diep de rug wegzakt; dikkere stapel = diepere rug, dicht boek = plat.
+const RISE = .14;
+const liftSlope = (u, d) => d / RISE * Math.exp(-u / RISE) - d * .75 * u * u / W ** 3;
+const openK = () => Math.sin(coverPivot.rotation.z / 2) ** 2;
+const dip = h => Math.min(.06, h * .5) * openK();
+function profile(d) { // punten langs de pagina, vanaf de rug, zelfde stappen als shapePage
+  const ds = W / SEG, P = [[0, 0]]; let x = 0, y = 0;
+  for (let i = 0; i < SEG; i++) { const a = Math.atan(liftSlope((i + .5) * ds, d)); x += Math.cos(a) * ds; y += Math.sin(a) * ds; P.push([x, y]); }
+  return P;
+}
+function buildBlock(g, h, d, sx) { // papierblok met gewelfde bovenkant; sx = -1 spiegelt naar links
+  const P = profile(d), pos = [], uv = [], idx = [], yb = COVER, top = COVER + h - d, z0 = -H / 2, z1 = H / 2;
+  const v = (x, y, z, a, b) => { pos.push(sx * x, y, z); uv.push(a, b); return pos.length / 3 - 1; };
+  const tri = (a, b, c) => sx > 0 ? idx.push(a, b, c) : idx.push(a, c, b);
+  const T = P.map(([x, y]) => [v(x, top + y, z0, x / W, 0), v(x, top + y, z1, x / W, 1)]);
+  for (let i = 0; i < SEG; i++) { tri(T[i][0], T[i][1], T[i + 1][0]); tri(T[i][1], T[i + 1][1], T[i + 1][0]); }
+  const nTop = idx.length;
+  const [xN, yN] = P[SEG], hv = y => (y - yb) / BLOCK; // snede
+  const q = [v(xN, yb, z0, 0, 0), v(xN, yb, z1, 1, 0), v(xN, top + yN, z0, 0, hv(top + yN)), v(xN, top + yN, z1, 1, hv(top + yN))];
+  tri(q[0], q[2], q[1]); tri(q[1], q[2], q[3]);
+  const r = [v(0, yb, z0, 0, 0), v(0, yb, z1, 1, 0), v(0, top, z0, 0, hv(top)), v(0, top, z1, 1, hv(top))]; // rugzijde
+  tri(r[0], r[1], r[2]); tri(r[1], r[3], r[2]);
+  for (const [z, f] of [[z0, 1], [z1, -1]]) { // kop en staart
+    const C = P.map(([x, y]) => [v(x, yb, z, x / W, 0), v(x, top + y, z, x / W, hv(top + y))]);
+    for (let i = 0; i < SEG; i++) {
+      const [c0, t0] = C[i], [c1, t1] = C[i + 1];
+      if (f > 0) { tri(c0, t0, c1); tri(t0, t1, c1); } else { tri(c0, c1, t0); tri(t0, c1, t1); }
+    }
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.clearGroups(); g.addGroup(0, nTop, 0); g.addGroup(nTop, idx.length - nTop, 1);
+  g.computeVertexNormals(); g.computeBoundingSphere();
+}
 
 // pagina's: een strook vanaf de rug, die kan buigen tijdens het omslaan
 const SEG = 48;
@@ -1022,12 +1060,12 @@ function makePageGeo() {
   g.setIndex(idx);
   return g;
 }
-function shapePage(g, theta, curl = 0) {
+function shapePage(g, theta, curl = 0, d = 0) {
   const p = g.attributes.position.array, ds = W / SEG;
   let x = 0, y = 0;
   for (let i = 0; i <= SEG; i++) {
     p.set([x, y, -H / 2, x, y, H / 2], i * 6);
-    const u = (i + .5) / SEG, a = theta + curl * Math.sin(theta) * u * u;
+    const u = (i + .5) / SEG, a = theta + curl * Math.sin(theta) * u * u + Math.cos(theta) * Math.atan(liftSlope(u * W, d));
     x += Math.cos(a) * ds; y += Math.sin(a) * ds;
   }
   g.attributes.position.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
@@ -1046,14 +1084,23 @@ flipper.visible = false;
 book.add(pageR, pageL, flipper);
 
 const cur = { L: { type: 'none' }, R: { type: 'titel' } };
-const topL = () => COVER + S.hL, topR = () => COVER + S.hR;
+// pagina's liggen op de rug-hoogte (base) en volgen het profiel; PROF = huidige profielen
+S.dL = S.dR = 0;
+const PROF = { L: profile(0), R: profile(0) };
+const baseL = () => COVER + S.hL - S.dL, baseR = () => COVER + S.hR - S.dR;
+function pagePoint(side, u) { // punt op de pagina, u = afstand vanaf de rug langs het papier
+  const P = PROF[side], f = Math.min(u / W * SEG, SEG - 1e-6), i = Math.floor(f), t = f - i;
+  const x = P[i][0] + (P[i + 1][0] - P[i][0]) * t, y = P[i][1] + (P[i + 1][1] - P[i][1]) * t;
+  return side === 'R' ? [x, y] : [-x, y];
+}
 function setBlocks(hL, hR) {
-  S.hL = hL; S.hR = hR;
+  S.hL = hL; S.hR = hR; S.dL = dip(hL); S.dR = dip(hR);
+  PROF.L = profile(S.dL); PROF.R = profile(S.dR);
   blockL.visible = pageL.visible = hL > .003;
-  blockL.scale.y = Math.max(hL, .001); blockL.position.y = COVER + hL / 2;
-  blockR.scale.y = hR; blockR.position.y = COVER + hR / 2;
-  pageL.position.y = topL() + .0015; pageR.position.y = topR() + .0015;
-  seals.forEach(s => { s.position.y = topL() + .0095; });
+  buildBlock(blockL.geometry, Math.max(hL, .001), S.dL, -1); buildBlock(blockR.geometry, hR, S.dR, 1);
+  shapePage(geoL, Math.PI, 0, S.dL); shapePage(geoR, 0, 0, S.dR);
+  pageL.position.y = baseL() + .0015; pageR.position.y = baseR() + .0015;
+  seals.forEach((s, i) => s.position.copy(sealWorld(i)));
 }
 const redraw = () => { draw(rightCv, cur.R, 'R'); if (cur.L.type === 'intro') draw(leftCv, cur.L, 'L'); };
 function redrawAll() { draw(leftCv, cur.L, 'L'); draw(rightCv, cur.R, 'R'); }
@@ -1062,7 +1109,7 @@ function redrawAll() { draw(leftCv, cur.L, 'L'); draw(rightCv, cur.R, 'R'); }
 const SEAL_R = .046;
 const sealSideMat = new THREE.MeshStandardMaterial({ color: 0x7a110d, roughness: .35 });
 const sealsGroup = new THREE.Group(); book.add(sealsGroup);
-function sealWorld(i) { return new THREE.Vector3(-W + SEAL_X / CW * W, topL() + .0095, -H / 2 + rowY(i) / CH * H); }
+function sealWorld(i) { const [x, y] = pagePoint('L', W - SEAL_X / CW * W); return new THREE.Vector3(x, baseL() + y + .0095, -H / 2 + rowY(i) / CH * H); }
 const seals = [...Array(7)].map((_, i) => {
   const geo = new THREE.CylinderGeometry(SEAL_R, SEAL_R * 1.08, .016, 48, 1);
   const p = geo.attributes.position, r = rng(i + 40), ph1 = r() * 6, ph2 = r() * 6;
@@ -1152,8 +1199,8 @@ async function flip(dir, newL, newR, dur = .95) {
   sfx.page(dur < .5);
   await tween(dur, k => {
     const th = (dir > 0 ? k : 1 - k) * Math.PI;
-    shapePage(geoF, th, dir > 0 ? -.75 : .75);
-    flipper.position.y = topR() + (topL() - topR()) * th / Math.PI + .003;
+    shapePage(geoF, th, dir > 0 ? -.75 : .75, S.dR + (S.dL - S.dR) * th / Math.PI);
+    flipper.position.y = baseR() + (baseL() - baseR()) * th / Math.PI + .003;
     sealsGroup.visible = sealsShown(th);
   }, dur < .5 ? k => k * (2 - k) * .5 + k * .5 : easeInOut);
   flipper.visible = false;
@@ -1172,7 +1219,7 @@ const HOME_L = { type: 'zegels' }, HOME_R = { type: 'inhoud' };
 
 async function openBook() {
   setView('open'); sfx.cover();
-  await tween(2, k => { coverPivot.rotation.z = k * Math.PI; });
+  await tween(2, k => { coverPivot.rotation.z = k * Math.PI; setBlocks(S.hL, S.hR); });
   S.mode = 'title';
 }
 async function firstToHome() {
@@ -1393,6 +1440,7 @@ renderer.setAnimationLoop(() => {
     dp.setXYZ(i, dustBase[i * 3] + Math.sin(t * .2 + i) * .08, dustBase[i * 3 + 1] + Math.sin(t * .13 + i * 1.7) * .1, dustBase[i * 3 + 2] + Math.cos(t * .17 + i) * .08);
   }
   dp.needsUpdate = true;
+  const ck = Math.cos(coverPivot.rotation.z / 2); spine.visible = ck > .02; spine.scale.x = Math.max(.001, .35 * ck);
   updateDebris(dt);
   renderer.render(scene, camera);
   spotFrame();
